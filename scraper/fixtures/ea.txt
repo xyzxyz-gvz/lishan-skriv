@@ -1,0 +1,8 @@
+Text 1	Text 2	Text 3	Text 4	Sound 1	Sound 2	Sound 3	Sound 4	Category 1	Extra Info	Picture 1	Picture 2	Picture 3	Picture 4
+miš mumkin	umuligt; utroligt; for meget!		<span class="ARA"></span>	https://lishan.fak.dk/sound/ara/ara425839_3.mp3		https://lishan.fak.dk/sound/ara/ara425839_4.mp3	https://lishan.fak.dk/sound/ara/ara425839_0.mp3						
+walla	eller		<span class="ARA"></span>	https://lishan.fak.dk/sound/ara/ara420528_3.mp3		https://lishan.fak.dk/sound/ara/ara420528_4.mp3	https://lishan.fak.dk/sound/ara/ara420528_0.mp3						
+mīn	hvem		<span class="ARA">مَنْ</span>	https://lishan.fak.dk/sound/ara/ara198_3.mp3		https://lishan.fak.dk/sound/ara/ara198_4.mp3	https://lishan.fak.dk/sound/ara/ara198_0.mp3	partikel					
+aywa	ja		<span class="ARA"></span>	https://lishan.fak.dk/sound/ara/ara423512_3.mp3		https://lishan.fak.dk/sound/ara/ara423512_4.mp3	https://lishan.fak.dk/sound/ara/ara423512_0.mp3	substantiv					
+yā	[vokativpartikel]		<span class="ARA">يَا</span>	https://lishan.fak.dk/sound/ara/ara199_3.mp3		https://lishan.fak.dk/sound/ara/ara199_4.mp3	https://lishan.fak.dk/sound/ara/ara199_0.mp3	partikel					
+muhandis	ingeniør	muhandisīn	<span class="ARA">مُهَنْدِسٌ</span>	https://lishan.fak.dk/sound/ara/ara217_3.mp3		https://lishan.fak.dk/sound/ara/ara217_4.mp3	https://lishan.fak.dk/sound/ara/ara217_0.mp3	nomen					
+sitt + pron.suf.	bedstemor		<span class="ARA"></span>	https://lishan.fak.dk/sound/ara/ara423511_3.mp3		https://lishan.fak.dk/sound/ara/ara423511_4.mp3	https://lishan.fak.dk/sound/ara/ara423511_0.mp3	substantiv					

@@ -1,0 +1,169 @@
+// Kortbygning og planlægning (FSRS via ts-fsrs). Rene funktioner, så de kan testes uden Tauri.
+import { createEmptyCard, fsrs, generatorParameters, State, type Card, type Grade, type ReviewLog } from 'ts-fsrs';
+import type { Marks, Verdict } from './arabic';
+import type { Lesson } from './lishan';
+
+export type Prompt = 'dansk' | 'translit' | 'begge' | 'lyd';
+/** Det, der kan sættes pr. lektion. Globale værdier bruges, når lektionen ikke har sin egen. */
+export type LessonSettings = { prompt: Prompt; marks: Marks; autoAudio: boolean };
+export type Settings = LessonSettings & {
+  showHarakat: boolean; // vis vokaltegn i facit
+  arabicSize: number; // px
+  audio: '0' | '3'; // standardlyd: 0 = skriftsprogsform, 3 = dialektform
+  newPerDay: number; // 0 = ubegrænset
+  reviewsPerDay: number; // 0 = ubegrænset
+  retention: number;
+  ambiguous: 'hint' | 'accept'; // flere ord med samme danske betydning: vis translit, eller godtag alle
+  noArabic: 'info' | 'skip'; // ord uden arabisk skrift: vis i kortlisten, eller skjul helt
+  leechThreshold: number; // antal "Igen", før et kort er en leech
+  extraSchedules: boolean; // ekstra-sessioner påvirker planlægningen
+};
+export type LogEntry = {
+  key: string; at: string; rating: Grade; typed: string; verdict: Verdict;
+  confusions: [string, string][]; // [facit-bogstav, skrevet bogstav]
+  wasNew: boolean; review: ReviewLog;
+  ms?: number; // tid på kortet (højst 60 s)
+  hints?: number;
+};
+export type EditableField = 'arabisk' | 'translit' | 'dansk' | 'ordklasse' | 'ekstra';
+export type Edits = Record<string, Partial<Record<EditableField, string>>>; // nøgle = ordets oprindelige nøgle
+export type Progress = {
+  version: 1; settings: Settings; lessonSettings: Record<string, Partial<LessonSettings>>;
+  enabled: string[]; cards: Record<string, Card>; log: LogEntry[]; edits: Edits;
+  collapsed: number[]; // sammenfoldede kapitler
+};
+
+export const emptyProgress = (): Progress => ({
+  version: 1,
+  settings: {
+    prompt: 'begge', marks: 'basic', autoAudio: true, showHarakat: true, arabicSize: 56, audio: '0',
+    newPerDay: 20, reviewsPerDay: 200, retention: 0.9, ambiguous: 'hint', noArabic: 'info',
+    leechThreshold: 8, extraSchedules: false,
+  },
+  lessonSettings: {}, enabled: [], cards: {}, log: [], edits: {}, collapsed: [],
+});
+
+/** Fylder manglende felter ud i en ældre progress-fil. Ændrer intet, der allerede er sat. */
+export function migrate(p: Progress & { settings: { harakat?: boolean } }): Progress {
+  const old = p.settings.harakat, hadMarks = 'marks' in p.settings;
+  p.settings = { ...emptyProgress().settings, ...p.settings };
+  if (!hadMarks && old !== undefined) p.settings.marks = old ? 'all' : 'basic';
+  delete (p.settings as { harakat?: boolean }).harakat;
+  p.lessonSettings ??= {};
+  p.edits ??= {};
+  p.collapsed ??= [];
+  return p;
+}
+
+/** Indstillinger for et ord: den første aktive lektion med egne værdier, ellers de globale. */
+export function effective(p: Progress, w: Word): LessonSettings {
+  const own = w.lessons.filter((u) => p.enabled.includes(u)).map((u) => p.lessonSettings[u] ?? {});
+  return { ...p.settings, ...Object.assign({}, ...own.reverse()) };
+}
+
+const meanings = (dansk: string) => dansk.split(/;\s*/).map((d) => d.trim().toLowerCase()).filter(Boolean);
+/** Andre ord i puljen, der deler en dansk betydning med w. */
+export function sameMeaning(pool: Word[], w: Word): Word[] {
+  const mine = new Set(meanings(w.dansk));
+  return pool.filter((o) => o.key !== w.key && meanings(o.dansk).some((m) => mine.has(m)));
+}
+
+export type Word = {
+  key: string; arabisk: string; translit: string; dansk: string; ordklasse: string; ekstra: string;
+  lyd: Record<string, string>; lessons: string[];
+};
+
+/** queue: ekstra- eller leech-session med faste kort. schedule: om bedømmelser påvirker planlægningen. */
+export type Session = { title: string; queue?: Word[]; schedule: boolean };
+
+export const wordKey = (r: { arabisk: string; translit: string }) => `${r.arabisk}|${r.translit}`;
+
+/** Ét kort pr. ord (arabisk + translit), også når ordet står i flere lektioner. Brugerens rettelser lægges ovenpå;
+ *  kortets nøgle forbliver den oprindelige, så fremskridt følger med. Som standard kun ord med arabisk skrift. */
+export function buildWords(lessons: Lesson[], edits: Edits = {}, includeNoArabic = false): Map<string, Word> {
+  const words = new Map<string, Word>();
+  for (const l of lessons)
+    for (const r of l.rows) {
+      const k = wordKey(r), w = words.get(k);
+      if (!w) {
+        words.set(k, { key: k, arabisk: r.arabisk, translit: r.translit, dansk: r.dansk, ordklasse: r.ordklasse,
+          ekstra: [r.markering, r.ekstra].filter(Boolean).join(' · '), lyd: { ...r.lyd }, lessons: [l.url] });
+        continue;
+      }
+      if (!w.lessons.includes(l.url)) w.lessons.push(l.url);
+      for (const d of r.dansk.split(/;\s*/)) if (!w.dansk.split(/;\s*/).includes(d)) w.dansk += '; ' + d;
+      w.lyd = { ...r.lyd, ...w.lyd };
+    }
+  for (const [k, w] of words) {
+    Object.assign(w, edits[k]);
+    if (!w.arabisk && !includeNoArabic) words.delete(k);
+  }
+  return words;
+}
+
+export const reviveCard = (c: Card): Card => ({ ...c, due: new Date(c.due), last_review: c.last_review ? new Date(c.last_review) : undefined });
+
+const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+export function today(p: Progress, now = new Date()) {
+  const t = p.log.filter((e) => sameDay(new Date(e.at), now));
+  return { newCards: t.filter((e) => e.wasNew).length, reviews: t.filter((e) => !e.wasNew).length };
+}
+
+const under = (n: number, limit: number) => limit === 0 || n < limit;
+const LEARN_AHEAD_MS = 20 * 60_000;
+
+/** Næste kort: forfaldne læringskort, så gennemgange og nye (inden for dagens grænser), så læringskort lidt før tid. */
+export function nextWord(words: Word[], p: Progress, now = new Date()): Word | undefined {
+  const t = today(p, now);
+  const card = (w: Word) => p.cards[w.key];
+  const due = words.filter((w) => card(w) && card(w).due <= now).sort((a, b) => +card(a).due - +card(b).due);
+  const learning = (w: Word) => card(w).state === State.Learning || card(w).state === State.Relearning;
+  return (
+    due.find(learning) ??
+    (under(t.reviews, p.settings.reviewsPerDay) ? due[0] : undefined) ??
+    (under(t.newCards, p.settings.newPerDay) ? words.find((w) => !card(w)) : undefined) ??
+    words.filter((w) => card(w) && learning(w) && +card(w).due - +now < LEARN_AHEAD_MS)
+      .sort((a, b) => +card(a).due - +card(b).due)[0]
+  );
+}
+
+export function counts(words: Word[], p: Progress, now = new Date()) {
+  let fresh = 0, due = 0, seen = 0;
+  for (const w of words) {
+    const c = p.cards[w.key];
+    if (!c) fresh++;
+    else { seen++; if (c.due <= now) due++; }
+  }
+  return { fresh, due, pct: words.length ? Math.round((seen / words.length) * 100) : 0 };
+}
+
+export function rate(p: Progress, w: Word, rating: Grade, typed: string, verdict: Verdict,
+  confusions: [string, string][], now = new Date(), extra: { ms?: number; hints?: number } = {}) {
+  const f = fsrs(generatorParameters({ request_retention: p.settings.retention, enable_fuzz: true }));
+  const prev = p.cards[w.key];
+  const { card, log } = f.next(prev ?? createEmptyCard(now), now, rating);
+  p.cards[w.key] = card;
+  p.log.push({ key: w.key, at: now.toISOString(), rating, typed, verdict, confusions, wasNew: !prev, review: log, ...extra });
+  return () => { // fortryd
+    if (prev) p.cards[w.key] = prev; else delete p.cards[w.key];
+    p.log.pop();
+  };
+}
+
+/** Antal kort, der faktisk vises i dag (forfaldne + nye, inden for dagens grænser). */
+export function queueSize(words: Word[], p: Progress, now = new Date()) {
+  const c = counts(words, p, now), t = today(p, now);
+  const cap = (n: number, limit: number, used: number) => (limit === 0 ? n : Math.max(0, Math.min(n, limit - used)));
+  return cap(c.due, p.settings.reviewsPerDay, t.reviews) + cap(c.fresh, p.settings.newPerDay, t.newCards);
+}
+
+/** Antal "Igen" pr. kort, ud fra loggen. */
+export function againCounts(p: Progress) {
+  const m = new Map<string, number>();
+  for (const e of p.log) if (e.rating === 1) m.set(e.key, (m.get(e.key) ?? 0) + 1);
+  return m;
+}
+export const leeches = (words: Word[], p: Progress) => {
+  const a = againCounts(p);
+  return words.filter((w) => (a.get(w.key) ?? 0) >= p.settings.leechThreshold);
+};

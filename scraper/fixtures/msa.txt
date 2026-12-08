@@ -1,0 +1,6 @@
+Text 1	Text 2	Text 3	Text 4	Sound 1	Sound 2	Sound 3	Sound 4	Category 1	Extra Info	Picture 1	Picture 2	Picture 3	Picture 4
+<span class="ARA">الْيَمَنُ</span>	Yemen		الْيَمَن	https://lishan.fak.dk/sound/ara/ara562_0.mp3		https://lishan.fak.dk/sound/ara/ara562_1.mp3	https://lishan.fak.dk/sound/ara/ara562_3.mp3	nomen					
+<span class="ARA">مُورِيتَانِيَا</span>	Mauretanien		مُورِيتَانِيَا	https://lishan.fak.dk/sound/ara/ara583_0.mp3		https://lishan.fak.dk/sound/ara/ara583_1.mp3	https://lishan.fak.dk/sound/ara/ara583_3.mp3	nomen					
+<span class="ARA">النِّيلُ</span>	Nilen		النِّيل	https://lishan.fak.dk/sound/ara/ara615_0.mp3		https://lishan.fak.dk/sound/ara/ara615_1.mp3	https://lishan.fak.dk/sound/ara/ara615_3.mp3	nomen					
+<span class="ARA">نَهْرٌ</span>	flod	أَنْهُرٌ،أَنْهَارٌ	نَهْر	https://lishan.fak.dk/sound/ara/ara614_0.mp3		https://lishan.fak.dk/sound/ara/ara614_1.mp3	https://lishan.fak.dk/sound/ara/ara614_3.mp3	nomen					
+<span class="ARA">صَحْرَاءُ (f)</span>	ørken		صَحْرَاء	https://lishan.fak.dk/sound/ara/ara124017_0.mp3		https://lishan.fak.dk/sound/ara/ara124017_1.mp3	https://lishan.fak.dk/sound/ara/ara124017_3.mp3	nomen					
