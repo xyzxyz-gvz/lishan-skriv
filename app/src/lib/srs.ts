@@ -16,7 +16,6 @@ export type Settings = LessonSettings & {
   ambiguous: 'hint' | 'accept'; // flere ord med samme danske betydning: vis translit, eller godtag alle
   noArabic: 'info' | 'skip'; // ord uden arabisk skrift: vis i kortlisten, eller skjul helt
   leechThreshold: number; // antal "Igen", før et kort er en leech
-  extraSchedules: boolean; // ekstra-sessioner påvirker planlægningen
 };
 export type LogEntry = {
   key: string; at: string; rating: Grade; typed: string; verdict: Verdict;
@@ -38,7 +37,7 @@ export const emptyProgress = (): Progress => ({
   settings: {
     prompt: 'begge', marks: 'basic', autoAudio: true, showHarakat: true, arabicSize: 56, audio: '0',
     newPerDay: 20, reviewsPerDay: 200, retention: 0.9, ambiguous: 'hint', noArabic: 'info',
-    leechThreshold: 8, extraSchedules: false,
+    leechThreshold: 8,
   },
   lessonSettings: {}, enabled: [], cards: {}, log: [], edits: {}, collapsed: [],
 });
@@ -73,8 +72,8 @@ export type Word = {
   lyd: Record<string, string>; lessons: string[];
 };
 
-/** queue: ekstra- eller leech-session med faste kort. schedule: om bedømmelser påvirker planlægningen. */
-export type Session = { title: string; queue?: Word[]; schedule: boolean };
+/** queue: ekstra- eller leech-session med faste kort. Alle bedømmelser gemmes. */
+export type Session = { title: string; queue?: Word[] };
 
 export const wordKey = (r: { arabisk: string; translit: string }) => `${r.arabisk}|${r.translit}`;
 
@@ -151,10 +150,24 @@ export function rate(p: Progress, w: Word, rating: Grade, typed: string, verdict
 }
 
 /** Antal kort, der faktisk vises i dag (forfaldne + nye, inden for dagens grænser). */
-export function queueSize(words: Word[], p: Progress, now = new Date()) {
-  const c = counts(words, p, now), t = today(p, now);
+export type Kind = 'fresh' | 'learning' | 'review';
+export function kind(w: Word, p: Progress): Kind {
+  const c = p.cards[w.key];
+  return !c ? 'fresh' : c.state === State.Learning || c.state === State.Relearning ? 'learning' : 'review';
+}
+
+/** Det der er tilbage i dag, som Anki: nye (inden for grænsen), i gang med at lære, repetitioner. */
+export function remaining(words: Word[], p: Progress, now = new Date()) {
+  const t = today(p, now);
   const cap = (n: number, limit: number, used: number) => (limit === 0 ? n : Math.max(0, Math.min(n, limit - used)));
-  return cap(c.due, p.settings.reviewsPerDay, t.reviews) + cap(c.fresh, p.settings.newPerDay, t.newCards);
+  let fresh = 0, learning = 0, review = 0;
+  for (const w of words) {
+    const c = p.cards[w.key], k = kind(w, p);
+    if (k === 'fresh') fresh++;
+    else if (k === 'learning' && +c.due - +now < LEARN_AHEAD_MS) learning++;
+    else if (k === 'review' && c.due <= now) review++;
+  }
+  return { fresh: cap(fresh, p.settings.newPerDay, t.newCards), learning, review: cap(review, p.settings.reviewsPerDay, t.reviews) };
 }
 
 /** Antal "Igen" pr. kort, ud fra loggen. */

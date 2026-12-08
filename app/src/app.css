@@ -57,6 +57,16 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color
 .page { max-width: 44rem; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
 .page.wide { max-width: 64rem; }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+.practice .top { margin-bottom: 0.5rem; }
+.left { display: flex; gap: 0.9rem; font-variant-numeric: tabular-nums; font-size: 0.9rem; }
+.left > span { padding-bottom: 1px; border-bottom: 2px solid transparent; }
+.left .fresh { color: var(--accent); }
+.left .learning { color: var(--wrong); }
+.left .review { color: var(--ok); }
+.left .now { border-bottom-color: currentColor; font-weight: 600; }
+.session-bar { height: 3px; border-radius: 2px; background: var(--line); margin-bottom: 1.25rem; overflow: hidden; }
+.session-bar > span { display: block; height: 100%; background: var(--accent); transition: width 200ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .session-bar > span { transition: none; } }
 
 /* Kontroller */
 button, input, select { font: inherit; color: inherit; }

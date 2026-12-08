@@ -34,7 +34,7 @@
 <section class="heat">
   <div class="heat-head">
     <p class="muted">
-      {#if t.n}I dag: <strong>{t.n} kort</strong>{#if t.ms} på {min(t.ms)} min ({(t.ms / 1000 / t.n).toLocaleString('da-DK', { maximumFractionDigits: 1 })} s/kort){/if}
+      {#if t.n}I dag: <strong>{t.n} kort</strong>{#if t.ms}{' '}på {min(t.ms)} min ({(t.ms / 1000 / t.n).toLocaleString('da-DK', { maximumFractionDigits: 1 })} s/kort){/if}
       {:else}Ingen kort i dag endnu{/if}
     </p>
     <div class="year-nav">

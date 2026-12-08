@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Rating } from 'ts-fsrs';
 import type { Lesson, Row } from './lishan';
-import { buildWords, effective, emptyProgress, migrate, nextWord, rate, sameMeaning, type Progress } from './srs';
+import { buildWords, effective, emptyProgress, migrate, nextWord, rate, remaining, sameMeaning, type Progress } from './srs';
 
 const row = (arabisk: string, translit: string, dansk: string): Row => ({
   arabisk, translit, dansk, flertal: '', arabisk_pausal: '', markering: '', ordklasse: '', ekstra: '', skriftsprog: false, lyd: {},
@@ -27,6 +27,16 @@ describe('srs', () => {
     expect(nextWord(list, p)?.key).not.toBe('أَنَا|ana'); // grænsen nået: intet nyt kort
     undo();
     expect([p.log.length, Object.keys(p.cards).length]).toEqual([0, 0]);
+  });
+  it('tæller nye, lærer og forfaldne; nye holdes inden for grænsen', () => {
+    const p = emptyProgress();
+    p.settings.newPerDay = 5;
+    const list = [...words.values()];
+    expect(remaining(list, p)).toEqual({ fresh: 2, learning: 0, review: 0 });
+    rate(p, list[0], Rating.Again, '', 'letters', []);
+    expect(remaining(list, p)).toEqual({ fresh: 1, learning: 1, review: 0 });
+    p.settings.newPerDay = 1; // én ny brugt i dag
+    expect(remaining(list, p).fresh).toBe(0);
   });
 
   it('gammel progress-fil: harakat=true bliver til alle tegn, intet andet ændres', () => {

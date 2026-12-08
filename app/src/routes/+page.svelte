@@ -4,7 +4,7 @@
   import '../app.css';
   import { onMount } from 'svelte';
   import type { Lesson } from '$lib/lishan';
-  import { buildWords, nextWord, queueSize, type Progress, type Session } from '$lib/srs';
+  import { buildWords, nextWord, remaining, type Progress, type Session } from '$lib/srs';
   import { loadLessons, loadProgress, saveProgress } from '$lib/store';
   import Browse from './Browse.svelte';
   import Overview from './Overview.svelte';
@@ -23,7 +23,7 @@
   // Puljen: ord fra lektioner, der er slået til, i lektionsrækkefølge.
   const pool = $derived(progress ? [...buildWords(lessons.filter((l) => progress!.enabled.includes(l.url)), progress.edits).values()] : []);
   const ready = $derived(!!progress && !!nextWord(pool, progress));
-  const queued = $derived(progress ? queueSize(pool, progress) : 0);
+  const queued = $derived(progress ? Object.values(remaining(pool, progress)).reduce((a, b) => a + b) : 0);
 
   onMount(async () => {
     try {
@@ -35,7 +35,7 @@
 
   const save = () => saveProgress($state.snapshot(progress!) as Progress).catch((e) => (error = `Kunne ikke gemme: ${e}`));
 
-  const NORMAL: Session = { title: 'Øvelse', schedule: true };
+  const NORMAL: Session = { title: 'Øvelse' };
 
   function onKey(e: KeyboardEvent) {
     if (!session && e.key === 'Enter' && (e.metaKey || e.ctrlKey) && ready) session = NORMAL;

@@ -24,9 +24,9 @@
   /** Ekstra-session: øv disse lektioner nu, i lektionsrækkefølge. */
   function extra(title: string, list: Lesson[]) {
     const queue = [...buildWords(list, progress.edits).values()];
-    if (queue.length) onPractice({ title, queue, schedule: progress.settings.extraSchedules });
+    if (queue.length) onPractice({ title, queue });
   }
-  const leechSession = (queue: Word[]) => onPractice({ title: 'Leeches', queue, schedule: true });
+  const leechSession = (queue: Word[]) => onPractice({ title: 'Leeches', queue });
 
   let backupStatus = $state('');
   async function doExport() {
@@ -217,7 +217,6 @@
       <p class="muted">0 betyder ubegrænset.</p>
       <label>Ønsket fastholdelse <input type="number" min="0.7" max="0.99" step="0.01" bind:value={progress.settings.retention} /></label>
       <label>Leech efter antal "Igen" <input type="number" min="1" bind:value={progress.settings.leechThreshold} /></label>
-      <label><input type="checkbox" bind:checked={progress.settings.extraSchedules} /> Ekstra-sessioner ("Øv nu") påvirker planlægningen</label>
     </div>
     <h3>Sikkerhedskopi</h3>
     <div class="row backup">

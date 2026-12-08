@@ -2,10 +2,10 @@
   import { tick, untrack } from 'svelte';
   import { Rating, type Grade } from 'ts-fsrs';
   import { base, check, graphemes, normalize, verdict as judge, type Op, type Verdict } from '$lib/arabic';
-  import { counts, effective, nextWord, rate, sameMeaning, type Progress, type Session, type Word } from '$lib/srs';
+  import { effective, kind, nextWord, remaining, rate, sameMeaning, type Progress, type Session, type Word } from '$lib/srs';
   import { audioUrl } from '$lib/store';
 
-  let { progress = $bindable(), pool, save, onExit, session = { title: 'Øvelse', schedule: true } }: {
+  let { progress = $bindable(), pool, save, onExit, session = { title: 'Øvelse' } }: {
     progress: Progress; pool: Word[]; save: () => void; onExit: () => void; session?: Session;
   } = $props();
 
@@ -42,7 +42,13 @@
   const letters = $derived(word ? graphemes(normalize(word.arabisk.split(/\s*[،,/]\s*/)[0], 'none')).filter((g) => g.trim()) : []);
   const v = $derived(judge(ops));
   const suggested = $derived(Math.max(Rating.Again, SUGGEST[v] - hints) as Grade);
-  const left = $derived(counts(pool, progress));
+  let done = $state(0);
+  // fast kø: tæl kortene i køen; ellers det der er tilbage i dag
+  const left = $derived(queue
+    ? queue.reduce((n, w) => ({ ...n, [kind(w, progress)]: n[kind(w, progress)] + 1 }), { fresh: 0, learning: 0, review: 0 })
+    : remaining(pool, progress));
+  const total = $derived(left.fresh + left.learning + left.review);
+  const current = $derived(word && kind(word, progress));
   const shown = $derived(word ? (progress.settings.showHarakat ? word.arabisk : normalize(word.arabisk, 'none')) : '');
   const revealed = $derived(Math.max(1, hints - 1));
 
@@ -73,9 +79,10 @@
     if (!word) return;
     const confusions = ops.flatMap((o) => (o.kind === 'wrong' ? [[base(o.exp), base(o.got)] as [string, string]] : []));
     const ms = Math.min(60_000, Math.round(performance.now() - shownAt));
-    const undo = session.schedule ? rate(progress, word, r, typed, v, confusions, new Date(), { ms, hints }) : () => {};
+    const undo = rate(progress, word, r, typed, v, confusions, new Date(), { ms, hints });
     undoStack.push({ undo, word, typed, hints, queue: queue && [...queue] });
-    if (session.schedule) save();
+    save();
+    done++;
     // fast kø: "Igen" sender kortet bagerst, så det kommer igen i samme session
     if (queue) queue = r === Rating.Again ? [...queue.slice(1), queue[0]] : queue.slice(1);
     // vent til tastetrykket (1–4) er færdigt, så tegnet ikke lander i det næste svarfelt
@@ -93,7 +100,8 @@
     const last = undoStack.pop();
     if (!last) return;
     last.undo();
-    if (session.schedule) save();
+    save();
+    done--;
     ({ word, typed, hints } = last);
     if (last.queue) queue = last.queue;
     ops = check(answer, typed, s.marks);
@@ -120,12 +128,16 @@
 <main class="page practice">
   <header class="top">
     <button class="quiet" onclick={onExit} title="Esc">‹ Tilbage</button>
-    {#if queue}
-      <span class="muted">{session.title} · {queue.length} tilbage{session.schedule ? '' : ' · påvirker ikke planlægningen'}</span>
-    {:else}
-      <span class="muted">{left.due} forfaldne · {left.fresh} nye</span>
-    {/if}
+    <span class="muted">{session.title}</span>
+    <span class="left" aria-label="Tilbage: {left.fresh} nye, {left.learning} lærer, {left.review} repetitioner">
+      <span class="fresh" class:now={current === 'fresh'} title="Nye kort">{left.fresh} nye</span>
+      <span class="learning" class:now={current === 'learning'} title="Kort du er ved at lære">{left.learning} lærer</span>
+      <span class="review" class:now={current === 'review'} title="Forfaldne repetitioner">{left.review} forfaldne</span>
+    </span>
   </header>
+  <div class="session-bar" role="progressbar" aria-label="Sessionens fremskridt" aria-valuemin="0" aria-valuemax={done + total} aria-valuenow={done}>
+    <span style="width: {done + total ? (done / (done + total)) * 100 : 100}%"></span>
+  </div>
 
   {#if !word}
     <section class="done">
