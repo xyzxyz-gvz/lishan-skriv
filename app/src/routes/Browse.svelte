@@ -1,9 +1,9 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { State } from 'ts-fsrs';
+  import { State, type Card } from 'ts-fsrs';
   import { normalize } from '$lib/arabic';
   import type { Lesson } from '$lib/lishan';
-  import { againCounts, buildWords, isDue, type EditableField, type Progress, type Word } from '$lib/srs';
+  import { againCounts, buildWords, interval, isDue, retrievability, type EditableField, type Progress, type Word } from '$lib/srs';
   import { audioUrl } from '$lib/store';
 
   let { lessons, progress = $bindable(), save, initialFilter }: {
@@ -12,25 +12,41 @@
 
   const STATE = { [State.New]: 'Ny', [State.Learning]: 'Lærer', [State.Review]: 'Gennemgang', [State.Relearning]: 'Genlærer' };
   const SOUND: Record<string, string> = { '0': 'Skriftsprog', '1': 'Skriftsprog, flertal', '3': 'Dialekt', '4': 'Dialekt, flertal' };
-  const FILTERS = { alle: 'Alle', nye: 'Nye', forfaldne: 'Forfaldne', lærte: 'Øvede', leeches: 'Leeches', rettet: 'Rettede', uden: 'Uden arabisk' };
+  const RATING = ['', 'Igen', 'Svær', 'God', 'Let'];
+  // Som Ankis sidepanel: faste søgninger med antal.
+  const FILTERS = { alle: 'Alle kort', nye: 'Nye', lærer: 'Lærer', forfaldne: 'Forfaldne i dag', lærte: 'Øvede', leeches: 'Leeches', rettet: 'Rettede', uden: 'Uden arabisk' };
+  type Filter = keyof typeof FILTERS;
   const FIELDS: [EditableField, string][] = [['arabisk', 'Arabisk'], ['translit', 'Translitteration'], ['dansk', 'Dansk'], ['ordklasse', 'Ordklasse'], ['ekstra', 'Ekstra info']];
-  type SortKey = 'lektion' | 'arabisk' | 'translit' | 'dansk' | 'status' | 'due' | 'lapses';
-  const COLS: [SortKey, string][] = [['arabisk', 'Arabisk'], ['translit', 'Translit'], ['dansk', 'Dansk'], ['lektion', 'Lektion'], ['status', 'Status'], ['due', 'Forfalder'], ['lapses', 'Fejl']];
+  type SortKey = 'lektion' | 'arabisk' | 'dansk' | 'status' | 'due';
+  const COLS: [SortKey, string][] = [['arabisk', 'Arabisk'], ['dansk', 'Dansk'], ['lektion', 'Lektion'], ['status', 'Status'], ['due', 'Forfalder']];
 
   let query = $state('');
-  let filter = $state(untrack(() => (initialFilter ?? 'alle') as keyof typeof FILTERS));
-  let lessonFilter = $state('');
+  let filter = $state<Filter>(untrack(() => (initialFilter ?? 'alle') as Filter));
+  let scope = $state(''); // '' = alle, 'ch:3' = kapitel, ellers en lektions-url
   let sort = $state<{ key: SortKey; dir: 1 | -1 }>({ key: 'lektion', dir: 1 });
   let selected = $state<string>();
   let draft = $state<Record<EditableField, string>>();
+  let search = $state<HTMLInputElement>();
 
-  const order = $derived(new Map(lessons.map((l, i) => [l.url, i])));
-  const lessonId = $derived(new Map(lessons.map((l) => [l.url, l.id])));
-  const original = $derived(buildWords(lessons, {}, true)); // til at se, hvad der er rettet
-  const all = $derived([...buildWords(lessons, progress.edits, progress.settings.noArabic === 'info' || filter === 'uden').values()]);
   const now = new Date();
+  const chapters = $derived(Map.groupBy(lessons, (l) => l.kapitel));
+  const order = $derived(new Map(lessons.map((l, i) => [l.url, i])));
+  const lessonOf = $derived(new Map(lessons.map((l) => [l.url, l])));
+  const original = $derived(buildWords(lessons, {}, true)); // til at se, hvad der er rettet
+  const all = $derived([...buildWords(lessons, progress.edits, true).values()]);
   const again = $derived(againCounts(progress));
   const isLeech = (w: Word) => (again.get(w.key) ?? 0) >= progress.settings.leechThreshold;
+  const learning = (c?: Card) => !!c && (c.state === State.Learning || c.state === State.Relearning);
+
+  function matches(w: Word, f: Filter) {
+    const c = progress.cards[w.key];
+    if (f !== 'uden' && !w.arabisk) return false; // ord uden MSA-stavning øves ikke
+    return { alle: true, nye: !c, lærer: learning(c), forfaldne: !!c && isDue(c, now), lærte: !!c, leeches: isLeech(w), rettet: !!progress.edits[w.key], uden: !w.arabisk }[f];
+  }
+  const inScope = (w: Word, s: string) =>
+    !s || (s.startsWith('ch:') ? w.lessons.some((u) => lessonOf.get(u)?.kapitel === +s.slice(3)) : w.lessons.includes(s));
+  const filterCounts = $derived(Object.fromEntries(Object.keys(FILTERS).map((f) => [f, all.filter((w) => inScope(w, scope) && matches(w, f as Filter)).length])));
+  const scopeCount = (s: string) => all.filter((w) => inScope(w, s) && matches(w, filter)).length;
 
   function sortValue(w: Word, key: SortKey): string | number {
     const c = progress.cards[w.key];
@@ -38,7 +54,6 @@
       case 'lektion': return Math.min(...w.lessons.map((u) => order.get(u) ?? 1e9));
       case 'status': return !w.arabisk ? 9 : c ? c.state : -1;
       case 'due': return c ? +c.due : Infinity;
-      case 'lapses': return c?.lapses ?? 0;
       case 'arabisk': return normalize(w.arabisk, 'none');
       default: return w[key].toLowerCase();
     }
@@ -46,12 +61,8 @@
 
   const rows = $derived.by(() => {
     const q = normalize(query, 'none').toLowerCase();
-    const list = all.filter((w) => {
-      const c = progress.cards[w.key];
-      const ok = { alle: true, nye: !c && !!w.arabisk, forfaldne: !!c && isDue(c, now), lærte: !!c, leeches: isLeech(w), rettet: !!progress.edits[w.key], uden: !w.arabisk }[filter];
-      return ok && (!lessonFilter || w.lessons.includes(lessonFilter))
-        && (!q || `${normalize(w.arabisk, 'none')} ${w.translit} ${w.dansk}`.toLowerCase().includes(q));
-    });
+    const list = all.filter((w) => matches(w, filter) && inScope(w, scope)
+      && (!q || `${normalize(w.arabisk, 'none')} ${w.translit} ${w.dansk}`.toLowerCase().includes(q)));
     const { key, dir } = sort;
     return list.sort((a, b) => {
       const x = sortValue(a, key), y = sortValue(b, key);
@@ -59,16 +70,25 @@
     });
   });
   const current = $derived(all.find((w) => w.key === selected));
-  const history = $derived(current ? progress.log.filter((e) => e.key === current.key).slice(-8).reverse() : []);
+  const history = $derived(current ? progress.log.filter((e) => e.key === current.key).reverse() : []);
 
   const fmt = (d: Date) => d.toLocaleDateString('da-DK', { day: 'numeric', month: 'short', year: 'numeric' });
+  const pct = (x: number) => `${Math.round(x * 100)} %`;
+  /** Forfald relativt, så man kan se det med et blik: "i dag", "i morgen", "om 5d", "3d over". */
+  function due(c: Card) {
+    if (isDue(c, now)) return +c.due > +now - 86_400_000 ? 'i dag' : `${interval(now, c.due)} over`;
+    const days = Math.round((new Date(c.due).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
+    return days === 1 ? 'i morgen' : `om ${interval(c.due, now)}`;
+  }
+  const kind = (w: Word, c?: Card) => (!w.arabisk ? 'none' : !c ? 'fresh' : learning(c) ? 'learning' : 'review');
+
   async function play(name: string) {
     new Audio(await audioUrl(name)).play().catch(() => {});
   }
   function sortBy(key: SortKey) {
     sort = { key, dir: sort.key === key ? (-sort.dir as 1 | -1) : 1 };
   }
-  function select(key: string) {
+  function select(key?: string) {
     selected = key;
     draft = undefined;
   }
@@ -96,7 +116,9 @@
 
   function onKey(e: KeyboardEvent) {
     if (draft) { if (e.key === 'Escape') draft = undefined; return; } // redigerer
+    if ((e.metaKey || e.ctrlKey) && e.code === 'KeyF') { e.preventDefault(); return search?.focus(); }
     const inField = ['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName);
+    if (e.key === 'Escape') { if (inField) (e.target as HTMLElement).blur(); else select(); return; }
     if (!rows.length || (inField && e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
     const i = rows.findIndex((w) => w.key === selected);
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -117,27 +139,44 @@
 
 <svelte:window onkeydown={onKey} />
 
-<main class="page wide browse">
-  <div class="toolbar">
-    <input type="search" bind:value={query} placeholder="Søg i arabisk, translitteration eller dansk" aria-label="Søg i kort" />
-    <select bind:value={filter} aria-label="Status">
-      {#each Object.entries(FILTERS) as [v, t] (v)}<option value={v}>{t}</option>{/each}
-    </select>
-    <select bind:value={lessonFilter} aria-label="Lektion">
-      <option value="">Alle lektioner</option>
-      {#each lessons as l (l.url)}<option value={l.url}>{l.id}</option>{/each}
-    </select>
-    <span class="muted">{rows.length} kort</span>
-  </div>
+<main class="browser" class:with-detail={!!current}>
+  <nav class="side" aria-label="Filtre">
+    <h3>Status</h3>
+    <ul>
+      {#each Object.entries(FILTERS) as [f, label] (f)}
+        <li><button class="side-item" class:on={filter === f} aria-pressed={filter === f} onclick={() => (filter = f as Filter)}>
+          <span>{label}</span><span class="side-n">{filterCounts[f]}</span>
+        </button></li>
+      {/each}
+    </ul>
+    <h3>Lektioner</h3>
+    <ul>
+      <li><button class="side-item" class:on={!scope} aria-pressed={!scope} onclick={() => (scope = '')}><span>Alle</span><span class="side-n">{scopeCount('')}</span></button></li>
+      {#each chapters as [ch, list] (ch)}
+        <li><button class="side-item" class:on={scope === `ch:${ch}`} aria-pressed={scope === `ch:${ch}`} onclick={() => (scope = `ch:${ch}`)}>
+          <span>Kapitel {ch}</span><span class="side-n">{scopeCount(`ch:${ch}`)}</span>
+        </button></li>
+        {#each list as l (l.url)}
+          <li><button class="side-item sub" class:on={scope === l.url} aria-pressed={scope === l.url} onclick={() => (scope = l.url)}>
+            <span>{l.id}</span><span class="side-n">{scopeCount(l.url)}</span>
+          </button></li>
+        {/each}
+      {/each}
+    </ul>
+  </nav>
 
-  <div class="browse-split">
+  <section class="browse-main">
+    <div class="toolbar">
+      <input type="search" bind:this={search} bind:value={query} placeholder="Søg i arabisk, translitteration eller dansk (⌘F)" aria-label="Søg i kort" />
+      <span class="muted">{rows.length} kort</span>
+    </div>
     <div class="table-wrap">
       <table>
         <thead>
           <tr>
             {#each COLS as [key, label] (key)}
-              <th aria-sort={sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
-                <button class="th" onclick={() => sortBy(key)}>{label}{sort.key === key ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}</button>
+              <th aria-sort={sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'} class="col-{key}">
+                <button class="th" onclick={() => sortBy(key)}>{label}<span class="arrow">{sort.key === key ? (sort.dir === 1 ? '▲' : '▼') : ''}</span></button>
               </th>
             {/each}
           </tr>
@@ -145,22 +184,32 @@
         <tbody>
           {#each rows as w (w.key)}
             {@const c = progress.cards[w.key]}
-            <tr id="w-{w.key}" class:selected={w.key === selected} onclick={() => select(w.key)}>
+            {@const k = kind(w, c)}
+            <tr id="w-{w.key}" class:selected={w.key === selected} onclick={() => select(w.key)} aria-selected={w.key === selected}>
               <td class="arabic cell-ar" dir="rtl" lang="ar">{w.arabisk || '—'}</td>
-              <td class="translit-cell">{w.translit}</td>
-              <td>{w.dansk}{progress.edits[w.key] ? ' ✎' : ''}{isLeech(w) ? ' ⚑' : ''}</td>
-              <td class="num">{w.lessons.map((u) => lessonId.get(u)).join(', ')}</td>
-              <td>{w.arabisk ? (c ? STATE[c.state] : 'Ny') : 'Kun info'}</td>
-              <td class="num">{c ? fmt(c.due) : ''}</td>
-              <td class="num">{c?.lapses || ''}</td>
+              <td class="cell-da" title="{w.dansk}{w.translit ? ` · ${w.translit}` : ''}">
+                <span class="da">{w.dansk}</span>
+                {#if w.translit}<span class="tr">{w.translit}</span>{/if}
+                {#if progress.edits[w.key]}<span class="tag" title="Rettet af dig">rettet</span>{/if}
+                {#if isLeech(w)}<span class="tag leech" title="{again.get(w.key)} gange Igen">leech</span>{/if}
+              </td>
+              <td class="num col-lektion">{w.lessons.map((u) => lessonOf.get(u)?.id).join(', ')}</td>
+              <td><span class="pill {k}">{k === 'none' ? 'Uden arabisk' : c ? STATE[c.state] : 'Ny'}</span></td>
+              <td class="num" class:overdue={!!c && isDue(c, now)} title={c ? fmt(c.due) : ''}>{c ? due(c) : ''}</td>
             </tr>
+          {:else}
+            <tr><td colspan="5" class="empty muted">Ingen kort matcher.</td></tr>
           {/each}
         </tbody>
       </table>
     </div>
+    <p class="keys muted">↑/↓ vælg · mellemrum lyd · Enter redigér · Esc luk · klik på en kolonne for at sortere</p>
+  </section>
 
-    <aside class="detail" aria-live="polite">
-      {#if current && draft}
+  {#if current}
+    <aside class="detail" aria-label="Kort">
+      <button class="quiet close" onclick={() => select()} aria-label="Luk" title="Esc">✕</button>
+      {#if draft}
         <form class="edit" onsubmit={saveEdit}>
           {#each FIELDS as [f, label] (f)}
             <label>{label}
@@ -177,7 +226,7 @@
             <button type="button" onclick={() => (draft = undefined)}>Annullér</button>
           </div>
         </form>
-      {:else if current}
+      {:else}
         {@const c = progress.cards[current.key]}
         {#if current.arabisk}<p class="arabic detail-ar" dir="rtl" lang="ar">{current.arabisk}</p>{/if}
         {#if current.translit}<p class="translit">{current.translit}</p>{/if}
@@ -185,36 +234,45 @@
         {#if current.ordklasse || current.ekstra}<p class="muted">{[current.ordklasse, current.ekstra].filter(Boolean).join(' · ')}</p>{/if}
         <div class="sounds">
           {#each Object.entries(current.lyd) as [k, name] (k)}
-            <button onclick={() => play(name)}>▶ {SOUND[k] ?? k}</button>
+            <button class="small" onclick={() => play(name)}>▶ {SOUND[k] ?? k}</button>
           {/each}
         </div>
         <div class="row">
           <button onclick={startEdit} title="Enter">Redigér</button>
           {#if progress.edits[current.key]}<button class="quiet" onclick={resetEdit}>Brug lishans version</button>{/if}
         </div>
+
+        <h3>Kortinfo</h3>
         {#if c}
           <dl class="facts">
+            <dt>Lektion</dt><dd>{current.lessons.map((u) => lessonOf.get(u)?.id).join(', ')}</dd>
             <dt>Status</dt><dd>{STATE[c.state]}</dd>
-            <dt>Forfalder</dt><dd>{fmt(c.due)}</dd>
+            <dt>Forfalder</dt><dd>{fmt(c.due)} · {due(c)}</dd>
+            <dt>Genkaldelse nu</dt><dd>{pct(retrievability(progress, c, now))}</dd>
+            <dt>Stabilitet</dt><dd>{c.stability.toLocaleString('da-DK', { maximumFractionDigits: 1 })} dage</dd>
+            <dt>Sværhedsgrad</dt><dd>{c.difficulty.toLocaleString('da-DK', { maximumFractionDigits: 1 })} / 10</dd>
             <dt>Gennemgange</dt><dd>{c.reps}</dd>
-            <dt>Glemt</dt><dd>{c.lapses} gange</dd>
-            <dt>"Igen" i alt</dt><dd>{again.get(current.key) ?? 0}{isLeech(current) ? ' · leech' : ''}</dd>
-            <dt>Stabilitet</dt><dd>{c.stability.toFixed(1)} dage</dd>
+            <dt>Glemt</dt><dd>{c.lapses} gange{isLeech(current) ? ' · leech' : ''}</dd>
+            {#if history.length}<dt>Første gang</dt><dd>{fmt(new Date(history[history.length - 1].at))}</dd>{/if}
           </dl>
-          <h3>Seneste svar</h3>
-          <ul class="history">
-            {#each history as e (e.at)}
-              <li><span class="arabic" dir="rtl" lang="ar">{e.typed}</span> <span class="muted">{['', 'Igen', 'Svær', 'God', 'Let'][e.rating]} · {fmt(new Date(e.at))}</span></li>
-            {/each}
-          </ul>
+          <h3>Gennemgange</h3>
+          <table class="revlog">
+            <tbody>
+              {#each history.slice(0, 12) as e (e.at)}
+                <tr>
+                  <td class="num muted">{new Date(e.at).toLocaleDateString('da-DK', { day: 'numeric', month: 'short' })}</td>
+                  <td><span class="r r{e.rating}">{RATING[e.rating]}</span></td>
+                  <td class="arabic" dir="rtl" lang="ar">{e.typed}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
         {:else if current.arabisk}
           <p class="muted">Ikke øvet endnu.</p>
         {:else}
-          <p class="muted">Lishan har ingen arabisk skrift for dette ord. Tryk Redigér og skriv den selv, så kan ordet øves.</p>
+          <p class="muted">Lishan har ingen MSA-stavning for dette ord, så det springes over. Tryk Redigér, hvis du vil skrive den selv.</p>
         {/if}
-      {:else}
-        <p class="muted">Vælg et kort. ↑/↓ flytter, mellemrum afspiller lyd, Enter redigerer. Klik på en kolonne for at sortere.</p>
       {/if}
     </aside>
-  </div>
+  {/if}
 </main>

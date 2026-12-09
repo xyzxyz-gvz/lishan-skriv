@@ -153,6 +153,9 @@ const scheduler = (p: Progress) => fsrs(generatorParameters({
   learning_steps: ['1m', '10m'], relearning_steps: ['10m'],
 }));
 
+/** Sandsynlighed for at huske kortet nu (FSRS), 0–1. */
+export const retrievability = (p: Progress, c: Card, now = new Date()) => scheduler(p).get_retrievability(c, now, false);
+
 /** Hvornår kortet kommer igen for hver knap. Samme `now` som i rate() giver præcis samme resultat (fuzz er seedet af tid og kort). */
 export function preview(p: Progress, w: Word, now = new Date()): Record<Grade, Date> {
   const r = scheduler(p).repeat(p.cards[w.key] ?? createEmptyCard(now), now);
