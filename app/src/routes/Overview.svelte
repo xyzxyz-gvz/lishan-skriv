@@ -5,6 +5,7 @@
   import { exportTo, fetchAudio, importFrom, importLesson, saveLessons } from '$lib/store';
   import Heatmap from './Heatmap.svelte';
   import Insights from './Insights.svelte';
+  import { clock } from '$lib/clock.svelte';
 
   let { lessons = $bindable(), progress = $bindable(), save, onPractice, onShowLeeches }: {
     lessons: Lesson[]; progress: Progress; save: () => void; onPractice: (s: Session) => void; onShowLeeches: () => void;
@@ -108,7 +109,7 @@
   {/if}
 
   {#snippet nums(list: Lesson[])}
-    {@const r = remaining([...buildWords(list, progress.edits).values()], progress)}
+    {@const r = remaining([...buildWords(list, progress.edits).values()], progress, clock.now)}
     <span class="n fresh" class:zero={!r.fresh}>{r.fresh}</span>
     <span class="n learning" class:zero={!r.learning}>{r.learning}</span>
     <span class="n review" class:zero={!r.review}>{r.review}</span>

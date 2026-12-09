@@ -2,8 +2,9 @@
   import { tick, untrack } from 'svelte';
   import { Rating, type Grade } from 'ts-fsrs';
   import { base, check, graphemes, normalize, verdict as judge, type Op, type Verdict } from '$lib/arabic';
-  import { effective, interval, kind, nextWord, preview, remaining, rate, sameMeaning, type Progress, type Session, type Word } from '$lib/srs';
+  import { effective, interval, kind, nextInSession, nextWord, preview, remaining, sessionLeft, rate, sameMeaning, type Progress, type Session, type Word } from '$lib/srs';
   import { audioUrl } from '$lib/store';
+  import { clock } from '$lib/clock.svelte';
 
   let { progress = $bindable(), pool, save, onExit, session = { title: 'Øvelse' } }: {
     progress: Progress; pool: Word[]; save: () => void; onExit: () => void; session?: Session;
@@ -17,8 +18,9 @@
   // Fysiske taster (e.code), så genvejene virker uanset om tastaturet står på arabisk.
   const DIGIT: Record<string, Grade> = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Numpad1: 1, Numpad2: 2, Numpad3: 3, Numpad4: 4 };
 
-  let queue = $state(untrack(() => session.queue && [...session.queue]));
-  const next = () => (queue ? queue[0] : nextWord(pool, progress));
+  const words = untrack(() => session.queue); // fast session: kortene i den
+  let queue = $state(untrack(() => session.queue && [...session.queue])); // dem der ikke er vist endnu
+  const next = () => (queue && words ? nextInSession(queue, words, progress) : nextWord(pool, progress));
   let word = $state<Word | undefined>(untrack(next)); // puljen ligger fast i sessionen
   let phase = $state<'skriv' | 'svar'>('skriv');
   let typed = $state('');
@@ -45,9 +47,7 @@
   const suggested = $derived(Math.max(Rating.Again, SUGGEST[v] - hints) as Grade);
   let done = $state(0);
   // fast kø: tæl kortene i køen; ellers det der er tilbage i dag
-  const left = $derived(queue
-    ? queue.reduce((n, w) => ({ ...n, [kind(w, progress)]: n[kind(w, progress)] + 1 }), { fresh: 0, learning: 0, review: 0 })
-    : remaining(pool, progress));
+  const left = $derived(queue && words ? sessionLeft(queue, words, progress, clock.now) : remaining(pool, progress, clock.now));
   const total = $derived(left.fresh + left.learning + left.review);
   const current = $derived(word && kind(word, progress));
   const shown = $derived(word ? (progress.settings.showHarakat ? word.arabisk : normalize(word.arabisk, 'none')) : '');
@@ -86,10 +86,11 @@
     undoStack.push({ undo, word, typed, hints, queue: queue && [...queue] });
     save();
     done++;
-    // fast kø: "Igen" sender kortet bagerst, så det kommer igen i samme session
-    if (queue) queue = r === Rating.Again ? [...queue.slice(1), queue[0]] : queue.slice(1);
+    // fast kø: kortet er vist; læringskort kommer selv igen via nextInSession
+    if (queue) queue = queue.filter((w) => w.key !== word!.key);
     // vent til tastetrykket (1–4) er færdigt, så tegnet ikke lander i det næste svarfelt
     await new Promise((done) => setTimeout(done));
+    clock.now = new Date();
     word = next();
     phase = 'skriv';
     typed = '';

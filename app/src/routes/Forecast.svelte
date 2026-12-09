@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Card } from 'ts-fsrs';
   import { forecast } from '$lib/stats';
+  import { clock } from '$lib/clock.svelte';
 
   let { cards }: { cards: Card[] } = $props();
 
@@ -10,7 +11,7 @@
   let range = $state<Range>('1 md');
   let tip = $state<{ text: string; x: number; y: number }>();
 
-  const now = new Date();
+  const now = $derived(clock.now);
   const fc = $derived(forecast(cards, RANGES[range][0], now, RANGES[range][1]));
   const week = $derived(forecast(cards, 7, now));
   const max = $derived(Math.max(1, ...fc.map((b) => b.n)));

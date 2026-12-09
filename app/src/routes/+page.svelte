@@ -6,6 +6,7 @@
   import type { Lesson } from '$lib/lishan';
   import { buildWords, nextWord, remaining, type Progress, type Session } from '$lib/srs';
   import { loadLessons, loadProgress, saveProgress } from '$lib/store';
+  import { clock } from '$lib/clock.svelte';
   import Browse from './Browse.svelte';
   import Overview from './Overview.svelte';
   import Practice from './Practice.svelte';
@@ -23,7 +24,7 @@
   // Puljen: ord fra lektioner, der er slået til, i lektionsrækkefølge.
   const pool = $derived(progress ? [...buildWords(lessons.filter((l) => progress!.enabled.includes(l.url)), progress.edits).values()] : []);
   const ready = $derived(!!progress && !!nextWord(pool, progress));
-  const queued = $derived(progress ? Object.values(remaining(pool, progress)).reduce((a, b) => a + b) : 0);
+  const queued = $derived(progress ? Object.values(remaining(pool, progress, clock.now)).reduce((a, b) => a + b) : 0);
 
   onMount(async () => {
     try {

@@ -102,9 +102,11 @@ export function buildWords(lessons: Lesson[], edits: Edits = {}, includeNoArabic
 
 export const reviveCard = (c: Card): Card => ({ ...c, due: new Date(c.due), last_review: c.last_review ? new Date(c.last_review) : undefined });
 
-const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+/** Dagens bedømmelser, regnet fra kl. 04 som i Anki, så grænserne følger samme døgn som forfaldne kort. */
 export function today(p: Progress, now = new Date()) {
-  const t = p.log.filter((e) => sameDay(new Date(e.at), now));
+  const start = nextDayStart(now);
+  start.setDate(start.getDate() - 1); // ikke 24 t: sommertid
+  const t = p.log.filter((e) => new Date(e.at) >= start);
   return { newCards: t.filter((e) => e.wasNew).length, reviews: t.filter((e) => !e.wasNew).length };
 }
 
@@ -135,6 +137,27 @@ export function nextWord(words: Word[], p: Progress, now = new Date()): Word | u
     words.filter((w) => card(w) && learning(w) && +card(w).due - +now < LEARN_AHEAD_MS)
       .sort((a, b) => +card(a).due - +card(b).due)[0]
   );
+}
+
+/**
+ * Fast session (lektion, kapitel, leeches): hvert kort i køen vises én gang, og kort der er i gang med at lære,
+ * kommer igen når deres trin forfalder, til de er lært (som i Anki). Ingen daglige grænser.
+ */
+export function nextInSession(queue: Word[], words: Word[], p: Progress, now = new Date()): Word | undefined {
+  const card = (w: Word) => p.cards[w.key];
+  const learn = words.filter((w) => card(w) && isLearning(card(w))).sort((a, b) => +card(a).due - +card(b).due);
+  return learn.find((w) => card(w).due <= now) ?? queue[0] ?? learn.find((w) => +card(w).due - +now < LEARN_AHEAD_MS);
+}
+
+/** Det der er tilbage i en fast session: nye og kendte i køen, og læringskort der kommer igen inden længe. */
+export function sessionLeft(queue: Word[], words: Word[], p: Progress, now = new Date()) {
+  const card = (w: Word) => p.cards[w.key];
+  const learn = (w: Word) => !!card(w) && isLearning(card(w));
+  return {
+    fresh: queue.filter((w) => !card(w)).length,
+    learning: words.filter((w) => learn(w) && +card(w).due - +now < LEARN_AHEAD_MS).length,
+    review: queue.filter((w) => card(w) && !learn(w)).length,
+  };
 }
 
 export function counts(words: Word[], p: Progress, now = new Date()) {

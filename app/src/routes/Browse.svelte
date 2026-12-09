@@ -5,6 +5,7 @@
   import type { Lesson } from '$lib/lishan';
   import { againCounts, buildWords, interval, isDue, retrievability, type EditableField, type Progress, type Word } from '$lib/srs';
   import { audioUrl } from '$lib/store';
+  import { clock } from '$lib/clock.svelte';
 
   let { lessons, progress = $bindable(), save, initialFilter }: {
     lessons: Lesson[]; progress: Progress; save: () => void; initialFilter?: string;
@@ -28,7 +29,7 @@
   let draft = $state<Record<EditableField, string>>();
   let search = $state<HTMLInputElement>();
 
-  const now = new Date();
+  const now = $derived(clock.now);
   const chapters = $derived(Map.groupBy(lessons, (l) => l.kapitel));
   const order = $derived(new Map(lessons.map((l, i) => [l.url, i])));
   const lessonOf = $derived(new Map(lessons.map((l) => [l.url, l])));
