@@ -1,18 +1,17 @@
 <script lang="ts">
   import { againCounts, leeches, type Progress, type Word } from '$lib/srs';
-  import { confusions, forecast, retention } from '$lib/stats';
+  import { confusions, retention } from '$lib/stats';
+  import Forecast from './Forecast.svelte';
 
   let { progress, words, onLeeches, onShowLeeches }: {
     progress: Progress; words: Word[]; onLeeches: (w: Word[]) => void; onShowLeeches: () => void;
   } = $props();
 
   const ret = $derived(retention(progress.log));
-  const fc = $derived(forecast(words.map((w) => progress.cards[w.key]).filter(Boolean)));
-  const fcMax = $derived(Math.max(1, ...fc.map((d) => d.n)));
+  const cards = $derived(words.map((w) => progress.cards[w.key]).filter(Boolean));
   const conf = $derived(confusions(progress.log));
   const lee = $derived(leeches(words, progress));
   const again = $derived(againCounts(progress));
-  const dayName = (d: Date, i: number) => (i === 0 ? 'nu' : d.toLocaleDateString('da-DK', { weekday: 'narrow' }));
 </script>
 
 <section class="insights">
@@ -20,19 +19,6 @@
     <h3>Fastholdelse</h3>
     <p class="big">{ret.n ? `${ret.pct} %` : '–'}</p>
     <p class="muted">{ret.n} gennemgange, 30 dage</p>
-  </div>
-
-  <div class="insight">
-    <h3>Forfalder</h3>
-    <div class="bars" role="list" aria-label="Kort der forfalder de næste 7 dage">
-      {#each fc as d, i (i)}
-        <div class="bar-col" role="listitem" title="{d.day.toLocaleDateString('da-DK', { weekday: 'long', day: 'numeric', month: 'short' })}: {d.n} kort">
-          <span class="bar-n">{d.n || ''}</span>
-          <span class="fc-bar" style="height: {Math.max(2, (d.n / fcMax) * 36)}px"></span>
-          <span class="bar-day">{dayName(d.day, i)}</span>
-        </div>
-      {/each}
-    </div>
   </div>
 
   <div class="insight">
@@ -64,3 +50,5 @@
     {/if}
   </div>
 </section>
+
+<Forecast {cards} />

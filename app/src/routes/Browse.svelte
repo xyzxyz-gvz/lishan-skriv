@@ -3,7 +3,7 @@
   import { State } from 'ts-fsrs';
   import { normalize } from '$lib/arabic';
   import type { Lesson } from '$lib/lishan';
-  import { againCounts, buildWords, type EditableField, type Progress, type Word } from '$lib/srs';
+  import { againCounts, buildWords, isDue, type EditableField, type Progress, type Word } from '$lib/srs';
   import { audioUrl } from '$lib/store';
 
   let { lessons, progress = $bindable(), save, initialFilter }: {
@@ -48,7 +48,7 @@
     const q = normalize(query, 'none').toLowerCase();
     const list = all.filter((w) => {
       const c = progress.cards[w.key];
-      const ok = { alle: true, nye: !c && !!w.arabisk, forfaldne: !!c && c.due <= now, lærte: !!c, leeches: isLeech(w), rettet: !!progress.edits[w.key], uden: !w.arabisk }[filter];
+      const ok = { alle: true, nye: !c && !!w.arabisk, forfaldne: !!c && isDue(c, now), lærte: !!c, leeches: isLeech(w), rettet: !!progress.edits[w.key], uden: !w.arabisk }[filter];
       return ok && (!lessonFilter || w.lessons.includes(lessonFilter))
         && (!q || `${normalize(w.arabisk, 'none')} ${w.translit} ${w.dansk}`.toLowerCase().includes(q));
     });

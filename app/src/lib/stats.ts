@@ -1,6 +1,6 @@
 // Tal til årsoversigten (heatmap), streaks og dagens tid.
 import type { Card } from 'ts-fsrs';
-import type { LogEntry } from './srs';
+import { isDue, type LogEntry } from './srs';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 export const dayKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; // lokal dato
@@ -60,15 +60,25 @@ export function retention(log: LogEntry[], days = 30, now = new Date()) {
   return { n: r.length, pct: r.length ? Math.round((r.filter((e) => e.rating > 1).length / r.length) * 100) : 0 };
 }
 
-/** Kort der forfalder hver af de næste `days` dage (i dag tæller også alt, der allerede er forfaldent). */
-export function forecast(cards: Card[], days = 7, now = new Date()) {
-  const out = Array.from({ length: days }, (_, i) => ({ day: addDays(now, i), n: 0 }));
-  const start = +new Date(now.getFullYear(), now.getMonth(), now.getDate());
+/** Forfaldne kort pr. dag (Ankis dage: start kl. 04). Alt der er forfaldent nu, tæller i dag. */
+export function dueByDay(cards: Card[], now = new Date()) {
+  const m = new Map<string, number>();
   for (const c of cards) {
-    const i = Math.max(0, Math.floor((+c.due - start) / 86_400_000));
-    if (i < days) out[i].n++;
+    const k = isDue(c, now) ? dayKey(now) : dayKey(new Date(+c.due - 4 * 3_600_000));
+    m.set(k, (m.get(k) ?? 0) + 1);
   }
-  return out;
+  return m;
+}
+
+/** Forfaldne kort de næste `days` dage, samlet i spande af `bucket` dage. Første spand rummer også det forfaldne. */
+export function forecast(cards: Card[], days = 7, now = new Date(), bucket = 1) {
+  const m = dueByDay(cards, now);
+  return Array.from({ length: Math.ceil(days / bucket) }, (_, i) => {
+    const start = addDays(now, i * bucket);
+    let n = 0;
+    for (let j = 0; j < bucket && i * bucket + j < days; j++) n += m.get(dayKey(addDays(start, j))) ?? 0;
+    return { day: start, n };
+  });
 }
 
 /** Hyppigste bogstavforvekslinger: [facit, skrevet, antal]. */

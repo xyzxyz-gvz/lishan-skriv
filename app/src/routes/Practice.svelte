@@ -2,7 +2,7 @@
   import { tick, untrack } from 'svelte';
   import { Rating, type Grade } from 'ts-fsrs';
   import { base, check, graphemes, normalize, verdict as judge, type Op, type Verdict } from '$lib/arabic';
-  import { effective, kind, nextWord, remaining, rate, sameMeaning, type Progress, type Session, type Word } from '$lib/srs';
+  import { effective, interval, kind, nextWord, preview, remaining, rate, sameMeaning, type Progress, type Session, type Word } from '$lib/srs';
   import { audioUrl } from '$lib/store';
 
   let { progress = $bindable(), pool, save, onExit, session = { title: 'Øvelse' } }: {
@@ -26,6 +26,7 @@
   let hints = $state(0);
   let input = $state<HTMLInputElement>();
   let shownAt = performance.now();
+  let answeredAt = $state(new Date()); // samme tidspunkt til forhåndsvisning og bedømmelse
   let undoStack: { undo: () => void; word: Word; typed: string; hints: number; queue?: Word[] }[] = [];
 
   const s = $derived(word ? effective(progress, word) : progress.settings);
@@ -50,6 +51,7 @@
   const total = $derived(left.fresh + left.learning + left.review);
   const current = $derived(word && kind(word, progress));
   const shown = $derived(word ? (progress.settings.showHarakat ? word.arabisk : normalize(word.arabisk, 'none')) : '');
+  const next4 = $derived(word && phase === 'svar' ? preview(progress, word, answeredAt) : undefined);
   const revealed = $derived(Math.max(1, hints - 1));
 
   $effect(() => {
@@ -66,6 +68,7 @@
     e.preventDefault();
     if (!word || phase !== 'skriv' || !typed.trim()) return;
     ops = check(answer, typed, s.marks);
+    answeredAt = new Date();
     phase = 'svar';
     if (s.autoAudio && mode !== 'lyd') play();
   }
@@ -79,7 +82,7 @@
     if (!word) return;
     const confusions = ops.flatMap((o) => (o.kind === 'wrong' ? [[base(o.exp), base(o.got)] as [string, string]] : []));
     const ms = Math.min(60_000, Math.round(performance.now() - shownAt));
-    const undo = rate(progress, word, r, typed, v, confusions, new Date(), { ms, hints });
+    const undo = rate(progress, word, r, typed, v, confusions, answeredAt, { ms, hints });
     undoStack.push({ undo, word, typed, hints, queue: queue && [...queue] });
     save();
     done++;
@@ -105,6 +108,7 @@
     ({ word, typed, hints } = last);
     if (last.queue) queue = last.queue;
     ops = check(answer, typed, s.marks);
+    answeredAt = new Date();
     phase = 'svar';
   }
 
@@ -197,8 +201,10 @@
         <button class="quiet" onclick={play} title="R">▶ Afspil igen</button>
         <div class="grades">
           {#each GRADES as g (g.r)}
-            <button class:suggested={g.r === suggested} onclick={() => grade(g.r)}>
-              <kbd>{g.r}</kbd> {g.label}
+            <button class:suggested={g.r === suggested} onclick={() => grade(g.r)}
+              title={next4 ? `Igen ${next4[g.r].toLocaleString('da-DK', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}>
+              <span class="ivl">{next4 ? interval(next4[g.r], answeredAt) : ''}</span>
+              <span><kbd>{g.r}</kbd> {g.label}</span>
             </button>
           {/each}
         </div>

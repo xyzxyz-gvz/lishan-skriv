@@ -1,7 +1,7 @@
 <script lang="ts">
   import { parseLink, type Lesson } from '$lib/lishan';
   import { ask, open as openFile, save as saveFile } from '@tauri-apps/plugin-dialog';
-  import { buildWords, counts, type LessonSettings, type Progress, type Session, type Word } from '$lib/srs';
+  import { buildWords, counts, remaining, type LessonSettings, type Progress, type Session, type Word } from '$lib/srs';
   import { exportTo, fetchAudio, importFrom, importLesson, saveLessons } from '$lib/store';
   import Heatmap from './Heatmap.svelte';
   import Insights from './Insights.svelte';
@@ -109,39 +109,47 @@
     <p class="muted">Ingen lektioner endnu. Kopiér linket til en ordliste fra lishan.fak.dk og indsæt det ovenfor.</p>
   {/if}
 
-  {#each chapters as [ch, list] (ch)}
-    {@const urls = list.map((l) => l.url)}
-    {@const folded = progress.collapsed.includes(ch)}
-    <section class="chapter">
-      <div class="chapter-head">
-        <button class="quiet fold" aria-expanded={!folded} aria-label="{folded ? 'Fold ud' : 'Fold sammen'}: kapitel {ch}"
-          onclick={() => fold(ch)}>{folded ? '▸' : '▾'}</button>
-        <label>
-          <input type="checkbox" checked={urls.every((u) => progress.enabled.includes(u))} onchange={(e) => toggle(urls, e.currentTarget.checked)} />
-          <h2>Kapitel {ch}</h2>
-        </label>
-        {#if folded}
-          {@const c = counts([...buildWords(list, progress.edits).values()], progress)}
-          <span class="muted">{list.length} {list.length === 1 ? 'lektion' : 'lektioner'} · {c.fresh} nye · {c.due} forfaldne</span>
-        {/if}
-        <button class="quiet small" onclick={() => extra(`Kapitel ${ch}`, list)}>Øv kapitlet nu</button>
+  {#snippet nums(list: Lesson[])}
+    {@const r = remaining([...buildWords(list, progress.edits).values()], progress)}
+    <span class="n fresh" class:zero={!r.fresh}>{r.fresh}</span>
+    <span class="n learning" class:zero={!r.learning}>{r.learning}</span>
+    <span class="n review" class:zero={!r.review}>{r.review}</span>
+  {/snippet}
+
+  {#if lessons.length}
+    <div class="decks" role="table" aria-label="Lektioner">
+      <div class="deck-row deck-head" role="row">
+        <span role="columnheader">Lektion</span><span class="n" role="columnheader">Nye</span>
+        <span class="n" role="columnheader">Lærer</span><span class="n" role="columnheader">Forfaldne</span><span></span>
       </div>
-      {#if !folded}
-      <ul class="list">
-        {#each list as l (l.url)}
-          {@const c = counts([...buildWords([l], progress.edits).values()], progress)}
-          {@const custom = Object.keys(progress.lessonSettings[l.url] ?? {}).length > 0}
-          <li>
-            <div class="lesson">
-              <label class="lesson-main">
+      {#each chapters as [ch, list] (ch)}
+        {@const urls = list.map((l) => l.url)}
+        {@const folded = progress.collapsed.includes(ch)}
+        <div class="deck-row chapter-row" role="row">
+          <span class="deck-name">
+            <button class="quiet fold" aria-expanded={!folded} aria-label="{folded ? 'Fold ud' : 'Fold sammen'}: kapitel {ch}"
+              onclick={() => fold(ch)}>{folded ? '+' : '−'}</button>
+            <input type="checkbox" aria-label="Kapitel {ch} med i Øv nu" checked={urls.every((u) => progress.enabled.includes(u))}
+              onchange={(e) => toggle(urls, e.currentTarget.checked)} />
+            <strong>Kapitel {ch}</strong>
+          </span>
+          {@render nums(list)}
+          <span class="deck-actions"><button class="quiet icon" onclick={() => extra(`Kapitel ${ch}`, list)} title="Øv alle ordene i kapitlet nu">Øv</button></span>
+        </div>
+        {#if !folded}
+          {#each list as l (l.url)}
+            {@const custom = Object.keys(progress.lessonSettings[l.url] ?? {}).length > 0}
+            <div class="deck-row lesson-row" role="row">
+              <label class="deck-name" title="{counts([...buildWords([l], progress.edits).values()], progress).pct} % af ordene øvet">
                 <input type="checkbox" checked={progress.enabled.includes(l.url)} onchange={(e) => toggle([l.url], e.currentTarget.checked)} />
                 <span class="lid">{l.id}</span>
-                <span class="muted">{c.fresh} nye · {c.due} forfaldne</span>
               </label>
-              <span class="pct" style="--p: {c.pct}%">{c.pct} %</span>
-              <button class="quiet icon" onclick={() => extra(`Lektion ${l.id}`, [l])} title="Øv alle ordene i lektionen nu">Øv</button>
-              <button class="quiet icon" aria-expanded={open === l.url} aria-label="Indstillinger for {l.id}" title="Indstillinger for lektionen"
-                onclick={() => (open = open === l.url ? undefined : l.url)}>{custom ? '●' : '○'} Indstil</button>
+              {@render nums([l])}
+              <span class="deck-actions">
+                <button class="quiet icon" onclick={() => extra(`Lektion ${l.id}`, [l])} title="Øv alle ordene i lektionen nu">Øv</button>
+                <button class="quiet icon" aria-expanded={open === l.url} aria-label="Indstillinger for {l.id}" title="Indstillinger for lektionen"
+                  onclick={() => (open = open === l.url ? undefined : l.url)}>{custom ? '●' : '○'} Indstil</button>
+              </span>
             </div>
             {#if open === l.url}
               <div class="lesson-settings">
@@ -165,12 +173,11 @@
                 </label>
               </div>
             {/if}
-          </li>
-        {/each}
-      </ul>
-      {/if}
-    </section>
-  {/each}
+          {/each}
+        {/if}
+      {/each}
+    </div>
+  {/if}
 
   <details class="settings">
     <summary>Indstillinger</summary>

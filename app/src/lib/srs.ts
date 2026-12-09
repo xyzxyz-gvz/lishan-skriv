@@ -108,6 +108,17 @@ export function today(p: Progress, now = new Date()) {
   return { newCards: t.filter((e) => e.wasNew).length, reviews: t.filter((e) => !e.wasNew).length };
 }
 
+// Som Anki: en ny dag begynder kl. 04, og repetitioner er forfaldne hele den dag de forfalder.
+const ROLLOVER_H = 4;
+export function nextDayStart(now = new Date()) {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), ROLLOVER_H);
+  if (d <= now) d.setDate(d.getDate() + 1);
+  return d;
+}
+const isLearning = (c: Card) => c.state === State.Learning || c.state === State.Relearning;
+/** Læringskort er forfaldne på minuttet; repetitioner fra dagens start (som i Anki). */
+export const isDue = (c: Card, now = new Date()) => (isLearning(c) ? c.due <= now : c.due < nextDayStart(now));
+
 const under = (n: number, limit: number) => limit === 0 || n < limit;
 const LEARN_AHEAD_MS = 20 * 60_000;
 
@@ -115,7 +126,7 @@ const LEARN_AHEAD_MS = 20 * 60_000;
 export function nextWord(words: Word[], p: Progress, now = new Date()): Word | undefined {
   const t = today(p, now);
   const card = (w: Word) => p.cards[w.key];
-  const due = words.filter((w) => card(w) && card(w).due <= now).sort((a, b) => +card(a).due - +card(b).due);
+  const due = words.filter((w) => card(w) && isDue(card(w), now)).sort((a, b) => +card(a).due - +card(b).due);
   const learning = (w: Word) => card(w).state === State.Learning || card(w).state === State.Relearning;
   return (
     due.find(learning) ??
@@ -131,16 +142,35 @@ export function counts(words: Word[], p: Progress, now = new Date()) {
   for (const w of words) {
     const c = p.cards[w.key];
     if (!c) fresh++;
-    else { seen++; if (c.due <= now) due++; }
+    else { seen++; if (isDue(c, now)) due++; }
   }
   return { fresh, due, pct: words.length ? Math.round((seen / words.length) * 100) : 0 };
 }
 
+// Ankis standard for FSRS: læringstrin 1m 10m, genlæring 10m, fuzz på lange intervaller.
+const scheduler = (p: Progress) => fsrs(generatorParameters({
+  request_retention: p.settings.retention, enable_fuzz: true, enable_short_term: true,
+  learning_steps: ['1m', '10m'], relearning_steps: ['10m'],
+}));
+
+/** Hvornår kortet kommer igen for hver knap. Samme `now` som i rate() giver præcis samme resultat (fuzz er seedet af tid og kort). */
+export function preview(p: Progress, w: Word, now = new Date()): Record<Grade, Date> {
+  const r = scheduler(p).repeat(p.cards[w.key] ?? createEmptyCard(now), now);
+  return { 1: r[1].card.due, 2: r[2].card.due, 3: r[3].card.due, 4: r[4].card.due };
+}
+
+/** Interval som Anki viser det over knapperne: <1m, 10m, 3t, 4d, 2,5md, 1,2år. */
+export function interval(due: Date, now = new Date()) {
+  const m = (+due - +now) / 60_000, d = Math.max(1, Math.round(m / 1440));
+  const n = (x: number) => x.toLocaleString('da-DK', { maximumFractionDigits: 1 });
+  return m < 1 ? '<1m' : m < 59.5 ? `${Math.round(m)}m` : m < 23.5 * 60 ? `${Math.round(m / 60)}t`
+    : d < 30 ? `${d}d` : d < 365 ? `${n(d / 30)}md` : `${n(d / 365)}år`;
+}
+
 export function rate(p: Progress, w: Word, rating: Grade, typed: string, verdict: Verdict,
   confusions: [string, string][], now = new Date(), extra: { ms?: number; hints?: number } = {}) {
-  const f = fsrs(generatorParameters({ request_retention: p.settings.retention, enable_fuzz: true }));
   const prev = p.cards[w.key];
-  const { card, log } = f.next(prev ?? createEmptyCard(now), now, rating);
+  const { card, log } = scheduler(p).next(prev ?? createEmptyCard(now), now, rating);
   p.cards[w.key] = card;
   p.log.push({ key: w.key, at: now.toISOString(), rating, typed, verdict, confusions, wasNew: !prev, review: log, ...extra });
   return () => { // fortryd
@@ -165,7 +195,7 @@ export function remaining(words: Word[], p: Progress, now = new Date()) {
     const c = p.cards[w.key], k = kind(w, p);
     if (k === 'fresh') fresh++;
     else if (k === 'learning' && +c.due - +now < LEARN_AHEAD_MS) learning++;
-    else if (k === 'review' && c.due <= now) review++;
+    else if (k === 'review' && isDue(c, now)) review++;
   }
   return { fresh: cap(fresh, p.settings.newPerDay, t.newCards), learning, review: cap(review, p.settings.reviewsPerDay, t.reviews) };
 }

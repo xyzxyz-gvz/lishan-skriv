@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Rating } from 'ts-fsrs';
 import type { Lesson, Row } from './lishan';
-import { buildWords, effective, emptyProgress, migrate, nextWord, rate, remaining, sameMeaning, type Progress } from './srs';
+import { buildWords, effective, emptyProgress, interval, isDue, migrate, nextWord, preview, rate, remaining, sameMeaning, type Progress } from './srs';
 
 const row = (arabisk: string, translit: string, dansk: string): Row => ({
   arabisk, translit, dansk, flertal: '', arabisk_pausal: '', markering: '', ordklasse: '', ekstra: '', skriftsprog: false, lyd: {},
@@ -27,6 +27,24 @@ describe('srs', () => {
     expect(nextWord(list, p)?.key).not.toBe('أَنَا|ana'); // grænsen nået: intet nyt kort
     undo();
     expect([p.log.length, Object.keys(p.cards).length]).toEqual([0, 0]);
+  });
+  it('knapperne viser præcis det interval, bedømmelsen giver (som Anki: 1m, 10m læringstrin)', () => {
+    const p = emptyProgress(), w = [...words.values()][0], now = new Date(2026, 11, 8, 12);
+    const next = preview(p, w, now);
+    expect([1, 2, 3, 4].map((r) => interval(next[r as 1], now))).toEqual(['1m', '6m', '10m', expect.stringMatching(/d$/)]);
+    rate(p, w, Rating.Good, '', 'perfect', [], now);
+    expect(+p.cards[w.key].due).toBe(+next[3]);
+    // gentagen visning med samme tidspunkt giver samme svar, også med fuzz
+    const later = new Date(2026, 11, 8, 12, 11);
+    expect(preview(p, w, later)[3]).toEqual(preview(p, w, later)[3]);
+  });
+  it('repetitioner er forfaldne hele dagen, læringskort på minuttet; ny dag kl. 04', () => {
+    const now = new Date(2026, 11, 8, 12);
+    const card = (due: Date, state: number) => ({ due, state }) as never;
+    expect(isDue(card(new Date(2026, 11, 8, 23), 2), now)).toBe(true); // Review, senere i dag
+    expect(isDue(card(new Date(2026, 11, 9, 3), 2), now)).toBe(true); // før kl. 04 = stadig i dag
+    expect(isDue(card(new Date(2026, 11, 9, 5), 2), now)).toBe(false);
+    expect(isDue(card(new Date(2026, 11, 8, 12, 5), 1), now)).toBe(false); // Learning, om 5 min
   });
   it('tæller nye, lærer og forfaldne; nye holdes inden for grænsen', () => {
     const p = emptyProgress();
