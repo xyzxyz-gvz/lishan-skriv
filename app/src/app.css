@@ -94,7 +94,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 1rem; height: 1rem; }
 .row { display: flex; gap: 0.5rem; }
 .row input { flex: 1; }
 .decks { background: var(--card); border-radius: var(--radius); box-shadow: 0 0 0 1px var(--line); overflow: hidden; margin-bottom: 1.75rem; }
-.deck-row { display: grid; grid-template-columns: 1fr 4.5rem 4.5rem 5.5rem 9.5rem; align-items: center; gap: 0.5rem; padding: 0.4rem 0.75rem; }
+.deck-row { display: grid; grid-template-columns: 1fr 4.5rem 4.5rem 5.5rem 2.5rem; align-items: center; gap: 0.5rem; padding: 0.4rem 0.75rem; }
 .deck-row + .deck-row, .lesson-settings + .deck-row { border-top: 1px solid var(--line); }
 .deck-head { font-size: 0.8rem; font-weight: 600; color: var(--muted); padding-block: 0.55rem; }
 .chapter-row { background: var(--bg); }
@@ -104,7 +104,12 @@ input[type=checkbox] { accent-color: var(--accent); width: 1rem; height: 1rem; }
 .deck-head .n { font-weight: 600; }
 .n.fresh { color: var(--accent); } .n.learning { color: var(--wrong); } .n.review { color: var(--ok); }
 .n.zero { color: var(--muted); opacity: 0.5; font-weight: 400; }
-.deck-actions { display: flex; justify-content: flex-end; gap: 0.25rem; }
+.deck-actions { display: flex; justify-content: flex-end; }
+.deck-link { border: none; background: none; padding: 0; font-size: inherit; color: var(--fg); text-align: left; cursor: pointer; }
+.deck-link:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.gear { padding: 0 0.2rem; font-size: 1.05rem; line-height: 1; color: var(--muted); }
+.gear:hover, .gear[aria-expanded="true"] { color: var(--fg); }
+.gear.custom { color: var(--accent); }
 .fold { width: 1.4rem; padding: 0; color: var(--muted); font-size: 1rem; font-weight: 600; }
 .lesson-settings { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; padding: 0.6rem 0.9rem 0.8rem 2.65rem; background: var(--bg); border-top: 1px solid var(--line); }
 .lesson-settings label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.8rem; color: var(--muted); }

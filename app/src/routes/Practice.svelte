@@ -133,10 +133,10 @@
   <header class="top">
     <button class="quiet" onclick={onExit} title="Esc">‹ Tilbage</button>
     <span class="muted">{session.title}</span>
-    <span class="left" aria-label="Tilbage: {left.fresh} nye, {left.learning} lærer, {left.review} repetitioner">
+    <span class="left" aria-label="Tilbage: {left.fresh} nye, {left.learning} lærer, {left.review} {queue ? 'kendte' : 'forfaldne'}">
       <span class="fresh" class:now={current === 'fresh'} title="Nye kort">{left.fresh} nye</span>
       <span class="learning" class:now={current === 'learning'} title="Kort du er ved at lære">{left.learning} lærer</span>
-      <span class="review" class:now={current === 'review'} title="Forfaldne repetitioner">{left.review} forfaldne</span>
+      <span class="review" class:now={current === 'review'} title={queue ? 'Kort du har øvet før' : 'Forfaldne repetitioner'}>{left.review} {queue ? 'kendte' : 'forfaldne'}</span>
     </span>
   </header>
   <div class="session-bar" role="progressbar" aria-label="Sessionens fremskridt" aria-valuemin="0" aria-valuemax={done + total} aria-valuenow={done}>

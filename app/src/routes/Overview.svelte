@@ -131,24 +131,25 @@
               onclick={() => fold(ch)}>{folded ? '+' : '−'}</button>
             <input type="checkbox" aria-label="Kapitel {ch} med i Øv nu" checked={urls.every((u) => progress.enabled.includes(u))}
               onchange={(e) => toggle(urls, e.currentTarget.checked)} />
-            <strong>Kapitel {ch}</strong>
+            <button class="deck-link" onclick={() => extra(`Kapitel ${ch}`, list)} title="Øv alle ordene i kapitlet nu"><strong>Kapitel {ch}</strong></button>
           </span>
           {@render nums(list)}
-          <span class="deck-actions"><button class="quiet icon" onclick={() => extra(`Kapitel ${ch}`, list)} title="Øv alle ordene i kapitlet nu">Øv</button></span>
+          <span></span>
         </div>
         {#if !folded}
           {#each list as l (l.url)}
             {@const custom = Object.keys(progress.lessonSettings[l.url] ?? {}).length > 0}
             <div class="deck-row lesson-row" role="row">
-              <label class="deck-name" title="{counts([...buildWords([l], progress.edits).values()], progress).pct} % af ordene øvet">
-                <input type="checkbox" checked={progress.enabled.includes(l.url)} onchange={(e) => toggle([l.url], e.currentTarget.checked)} />
-                <span class="lid">{l.id}</span>
-              </label>
+              <span class="deck-name">
+                <input type="checkbox" aria-label="Lektion {l.id} med i Øv nu" checked={progress.enabled.includes(l.url)} onchange={(e) => toggle([l.url], e.currentTarget.checked)} />
+                <button class="deck-link" onclick={() => extra(`Lektion ${l.id}`, [l])}
+                  title="Øv alle ordene i lektionen nu · {counts([...buildWords([l], progress.edits).values()], progress).pct} % øvet">{l.id}</button>
+              </span>
               {@render nums([l])}
               <span class="deck-actions">
-                <button class="quiet icon" onclick={() => extra(`Lektion ${l.id}`, [l])} title="Øv alle ordene i lektionen nu">Øv</button>
-                <button class="quiet icon" aria-expanded={open === l.url} aria-label="Indstillinger for {l.id}" title="Indstillinger for lektionen"
-                  onclick={() => (open = open === l.url ? undefined : l.url)}>{custom ? '●' : '○'} Indstil</button>
+                <button class="quiet gear" class:custom aria-expanded={open === l.url} aria-label="Indstillinger for {l.id}"
+                  title={custom ? 'Lektionen har egne indstillinger' : 'Indstillinger for lektionen'}
+                  onclick={() => (open = open === l.url ? undefined : l.url)}>⚙︎</button>
               </span>
             </div>
             {#if open === l.url}
