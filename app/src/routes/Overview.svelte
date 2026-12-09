@@ -93,13 +93,11 @@
 </script>
 
 <main class="page">
-  <Heatmap {progress} />
-  {#if progress.log.length}<Insights {progress} words={allWords} onLeeches={leechSession} {onShowLeeches} />{/if}
 
   <form class="import" onsubmit={add}>
-    <label for="link">Hent lektion</label>
     <div class="row">
-      <input id="link" bind:value={link} placeholder="Indsæt link, fx https://lishan.fak.dk/f/83/1_10" disabled={busy} autocomplete="off" />
+      <label for="link" class="sr-only">Hent lektion</label>
+      <input id="link" bind:value={link} placeholder="Hent lektion: indsæt link, fx https://lishan.fak.dk/f/83/1_10" disabled={busy} autocomplete="off" />
       <button disabled={busy || !link.trim()}>Hent</button>
     </div>
     <p class="muted" aria-live="polite">{status}</p>
@@ -179,6 +177,12 @@
       {/each}
     </div>
   {/if}
+
+  <section class="stats" aria-labelledby="stats-h">
+    <h2 id="stats-h" class="section-h">Statistik</h2>
+    <Heatmap {progress} />
+  {#if progress.log.length}<Insights {progress} words={allWords} onLeeches={leechSession} {onShowLeeches} />{/if}
+  </section>
 
   <details class="settings">
     <summary>Indstillinger</summary>

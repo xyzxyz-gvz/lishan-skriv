@@ -14,6 +14,8 @@
   const again = $derived(againCounts(progress));
 </script>
 
+<Forecast {cards} />
+
 <section class="insights">
   <div class="insight">
     <h3>Fastholdelse</h3>
@@ -50,5 +52,3 @@
     {/if}
   </div>
 </section>
-
-<Forecast {cards} />
